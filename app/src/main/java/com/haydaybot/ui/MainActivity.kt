@@ -49,15 +49,15 @@ class MainActivity : AppCompatActivity() {
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
 
-        switchCrops   = b.toggleCrops.findViewById(R.id.switchTask)
-        switchAnimals = b.toggleAnimals.findViewById(R.id.switchTask)
-        switchFactory = b.toggleFactory.findViewById(R.id.switchTask)
-        switchOrders  = b.toggleOrders.findViewById(R.id.switchTask)
+        switchCrops   = b.toggleCrops.switchTask
+        switchAnimals = b.toggleAnimals.switchTask
+        switchFactory = b.toggleFactory.switchTask
+        switchOrders  = b.toggleOrders.switchTask
 
-        b.toggleCrops.findViewById<android.widget.TextView>(R.id.tvTaskName).text   = "🌽  Crops"
-        b.toggleAnimals.findViewById<android.widget.TextView>(R.id.tvTaskName).text = "🐄  Animals"
-        b.toggleFactory.findViewById<android.widget.TextView>(R.id.tvTaskName).text = "🏭  Factory"
-        b.toggleOrders.findViewById<android.widget.TextView>(R.id.tvTaskName).text  = "📦  Orders"
+        b.toggleCrops.tvTaskName.text   = "🌽  Crops"
+        b.toggleAnimals.tvTaskName.text = "🐄  Animals"
+        b.toggleFactory.tvTaskName.text = "🏭  Factory"
+        b.toggleOrders.tvTaskName.text  = "📦  Orders"
 
         setupButtons()
         observeStats()
