@@ -64,11 +64,17 @@ class OrdersTask(
             tapMatch(empties[i++]); delay(500)
             val addScreen = screen() ?: continue
             val addBtn = vision.find(addScreen, "orders", "shop_add_btn")
-                ?: run { input.swipe(640, 1200, 640, 400, durationMs = 200); continue }
+            if (addBtn == null) {
+                input.swipe(640, 1200, 640, 400, durationMs = 200)
+                continue
+            }
             tapMatch(addBtn); delay(400)
             val pickScreen = screen() ?: continue
             val item = vision.find(pickScreen, "orders", "shop_item_select")
-                ?: run { input.swipe(640, 1200, 640, 400, durationMs = 200); continue }
+            if (item == null) {
+                input.swipe(640, 1200, 640, 400, durationMs = 200)
+                continue
+            }
             tapMatch(item); delay(400)
             val confScreen = screen() ?: continue
             val conf = vision.find(confScreen, "orders", "shop_confirm")
