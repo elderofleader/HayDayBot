@@ -12,19 +12,19 @@ class CropTask(
     config: BotConfig,
 ) : BaseTask(input, vision, config) {
 
-    override val displayName = "Crops"
+    override val displayName = "Cây trồng"
     override val cycleMs     = config.cropCycleMs
 
     override suspend fun run() {
-        log("── Crop cycle start ──")
+        log("── Bắt đầu lượt cây trồng ──")
         try {
             harvestAll()
             plantAll()
         } catch (e: Exception) {
-            err("Crop task error", e)
+            err("Lỗi tác vụ cây trồng.", e)
         } finally {
             markDone()
-            log("── Crop cycle done ──")
+            log("── Hoàn tất lượt cây trồng ──")
         }
     }
 
@@ -33,7 +33,7 @@ class CropTask(
         repeat(30) {
             val bmp = screen() ?: return
             if (vision.find(bmp, "crops", "inventory_full") != null) {
-                warn("Barn full — skipping harvest")
+                warn("Kho nông sản đầy — bỏ qua thu hoạch.")
                 return
             }
             val match = vision.find(bmp, "crops", "harvest_ready") ?: return
@@ -48,7 +48,7 @@ class CropTask(
             }
         }
         BotStats.addHarvest(harvested)
-        log("Harvested $harvested plot(s)")
+        log("Đã thu hoạch $harvested ô đất.")
     }
 
     private suspend fun plantAll() {
@@ -72,6 +72,6 @@ class CropTask(
             // No seeds — close dialog
             input.swipe(0, 800, 0, 800, durationMs = 50) // tap outside
         }
-        log("Planted $planted plot(s)")
+        log("Đã gieo hạt trên $planted ô đất.")
     }
 }

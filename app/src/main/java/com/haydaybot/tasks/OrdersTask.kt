@@ -12,19 +12,19 @@ class OrdersTask(
     config: BotConfig,
 ) : BaseTask(input, vision, config) {
 
-    override val displayName = "Orders"
+    override val displayName = "Đơn hàng"
     override val cycleMs     = config.orderCycleMs
 
     override suspend fun run() {
-        log("── Orders cycle start ──")
+        log("── Bắt đầu lượt đơn hàng ──")
         try {
             if (config.truckOrders)  fillTruckOrders()
             if (config.roadsideShop) restockShop()
         } catch (e: Exception) {
-            err("Orders task error", e)
+            err("Lỗi tác vụ đơn hàng.", e)
         } finally {
             markDone()
-            log("── Orders cycle done ──")
+            log("── Hoàn tất lượt đơn hàng ──")
         }
     }
 
@@ -51,14 +51,14 @@ class OrdersTask(
             if (fillBtn != null) { tapMatch(fillBtn); filled++; BotStats.addOrder(); delay(600) }
             else input.swipe(640, 1200, 640, 400, durationMs = 200)
         }
-        log("Truck: filled=$filled skipped=$skipped")
+        log("Xe tải: đã giao=$filled, đã bỏ qua=$skipped.")
         input.swipe(640, 1200, 640, 400, durationMs = 200); delay(400)
     }
 
     private suspend fun restockShop() {
         val bmp = screen() ?: return
         val empties = vision.findAll(bmp, "orders", "shop_slot_empty")
-        if (empties.isEmpty()) { log("No empty shop slots"); return }
+        if (empties.isEmpty()) { log("Không có ô trống trong cửa hàng."); return }
         var restocked = 0; var i = 0
         while (i < minOf(empties.size, 5)) {
             tapMatch(empties[i++]); delay(500)
@@ -78,10 +78,10 @@ class OrdersTask(
             tapMatch(item); delay(400)
             val confScreen = screen() ?: continue
             val conf = vision.find(confScreen, "orders", "shop_confirm")
-            if (conf != null) { tapMatch(conf); restocked++; log("Shop slot restocked ✓") }
+            if (conf != null) { tapMatch(conf); restocked++; log("Đã bổ sung hàng cho cửa hàng ✓") }
             else input.swipe(640, 1200, 640, 400, durationMs = 200)
             delay(300)
         }
-        log("Restocked $restocked shop slot(s)")
+        log("Đã bổ sung hàng cho $restocked ô cửa hàng.")
     }
 }

@@ -1,8 +1,7 @@
 package com.haydaybot.utils
 
 /**
- * Central configuration — mirrors config.yaml from the Python bot.
- * In the APK, settings are stored in SharedPreferences.
+ * Central configuration for scheduled tasks and screenshot matching.
  */
 data class BotConfig(
     // Task toggles
@@ -10,6 +9,20 @@ data class BotConfig(
     val animalsEnabled: Boolean = true,
     val factoryEnabled: Boolean = true,
     val ordersEnabled: Boolean = true,
+    val fishingEnabled: Boolean = false,
+    val boatEnabled: Boolean = false,
+    val sanctuaryEnabled: Boolean = false,
+    val masteryEnabled: Boolean = false,
+    val farmTogetherEnabled: Boolean = false,
+    val farmPassEnabled: Boolean = false,
+    val valleyEventsEnabled: Boolean = false,
+
+    // Optional, user-defined template sequence for newer game activities.
+    // Entries are template names stored under assets/templates/<category>/ or
+    // Android/data/com.haydaybot/files/templates/<category>/.
+    val featureTemplateSteps: Map<String, List<String>> = emptyMap(),
+    val featureCycleMs: Long = 300_000,
+    val featureStepDelayMs: Long = 700,
 
     // Crop list priority (template names)
     val cropList: List<String> = listOf("wheat", "corn", "soybean", "sugarcane"),

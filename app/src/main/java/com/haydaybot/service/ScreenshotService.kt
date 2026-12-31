@@ -14,6 +14,7 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
@@ -28,6 +29,10 @@ class ScreenshotService : Service() {
         const val EXTRA_CODE   = "result_code"
         const val EXTRA_DATA   = "result_data"
 
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
         private val _lastBitmap = MutableStateFlow<Bitmap?>(null)
         val lastBitmap = _lastBitmap.asStateFlow()
 
@@ -41,6 +46,7 @@ class ScreenshotService : Service() {
     private var screenWidth  = 0
     private var screenHeight = 0
     private var screenDensity = 0
+    private var lastFrameAtMs = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -49,6 +55,7 @@ class ScreenshotService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIF_ID, buildNotification())
+        if (projection != null) return START_STICKY
 
         val resultCode = intent?.getIntExtra(EXTRA_CODE, -1) ?: return START_NOT_STICKY
         val resultData = intent.getParcelableExtra<Intent>(EXTRA_DATA) ?: return START_NOT_STICKY
@@ -72,22 +79,30 @@ class ScreenshotService : Service() {
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             imageReader?.surface, null, null
         )
+        isRunning = virtualDisplay != null
 
         imageReader?.setOnImageAvailableListener({ reader ->
             val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-            val planes = image.planes
-            val buffer = planes[0].buffer
-            val pixelStride  = planes[0].pixelStride
-            val rowStride    = planes[0].rowStride
-            val rowPadding   = rowStride - pixelStride * screenWidth
-            val bmp = Bitmap.createBitmap(
-                screenWidth + rowPadding / pixelStride,
-                screenHeight, Bitmap.Config.ARGB_8888
-            )
-            bmp.copyPixelsFromBuffer(buffer)
-            _lastBitmap.value = Bitmap.createBitmap(bmp, 0, 0, screenWidth, screenHeight)
-            bmp.recycle()
-            image.close()
+            try {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastFrameAtMs < 400) return@setOnImageAvailableListener
+                lastFrameAtMs = now
+
+                val plane = image.planes[0]
+                val pixelStride = plane.pixelStride
+                val rowPadding = plane.rowStride - pixelStride * screenWidth
+                val padded = Bitmap.createBitmap(
+                    screenWidth + rowPadding / pixelStride,
+                    screenHeight,
+                    Bitmap.Config.ARGB_8888
+                )
+                padded.copyPixelsFromBuffer(plane.buffer)
+                val frame = Bitmap.createBitmap(padded, 0, 0, screenWidth, screenHeight)
+                if (frame !== padded) padded.recycle()
+                _lastBitmap.value = frame
+            } finally {
+                image.close()
+            }
         }, null)
 
         return START_STICKY
@@ -97,6 +112,8 @@ class ScreenshotService : Service() {
         virtualDisplay?.release()
         projection?.stop()
         imageReader?.close()
+        isRunning = false
+        _lastBitmap.value = null
         super.onDestroy()
     }
 
@@ -104,7 +121,7 @@ class ScreenshotService : Service() {
 
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
-            CHANNEL_ID, "Screenshot Service", NotificationManager.IMPORTANCE_LOW
+            CHANNEL_ID, getString(com.haydaybot.R.string.notif_channel_capture), NotificationManager.IMPORTANCE_LOW
         )
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
             .createNotificationChannel(channel)
@@ -112,8 +129,8 @@ class ScreenshotService : Service() {
 
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Hay Day Bot")
-            .setContentText("Capturing screen…")
+            .setContentTitle(getString(com.haydaybot.R.string.app_name))
+            .setContentText(getString(com.haydaybot.R.string.notif_capturing))
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()

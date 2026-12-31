@@ -27,10 +27,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var b: ActivityMainBinding
     private var screenshotResultCode: Int = -1
     private var screenshotData: Intent? = null
+    private var screenshotServiceStarted = false
     private lateinit var switchCrops: SwitchMaterial
     private lateinit var switchAnimals: SwitchMaterial
     private lateinit var switchFactory: SwitchMaterial
     private lateinit var switchOrders: SwitchMaterial
+    private lateinit var switchFishing: SwitchMaterial
+    private lateinit var switchBoat: SwitchMaterial
+    private lateinit var switchSanctuary: SwitchMaterial
+    private lateinit var switchMastery: SwitchMaterial
+    private lateinit var switchFarmTogether: SwitchMaterial
+    private lateinit var switchFarmPass: SwitchMaterial
+    private lateinit var switchValleyEvents: SwitchMaterial
 
     private val screenshotPermLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -39,8 +47,8 @@ class MainActivity : AppCompatActivity() {
             screenshotResultCode = result.resultCode
             screenshotData = result.data
             b.btnScreenshot.backgroundTintList = getColorStateList(android.R.color.holo_green_dark)
-            b.btnScreenshot.text = "✓ Screenshot Permission Granted"
-            addLog("Screenshot permission granted ✓")
+            b.btnScreenshot.text = getString(R.string.perm_screenshot_granted)
+            addLog(getString(R.string.log_screenshot_granted))
         }
     }
 
@@ -53,11 +61,29 @@ class MainActivity : AppCompatActivity() {
         switchAnimals = b.toggleAnimals.switchTask
         switchFactory = b.toggleFactory.switchTask
         switchOrders  = b.toggleOrders.switchTask
+        switchFishing = b.toggleFishing.switchTask
+        switchBoat = b.toggleBoat.switchTask
+        switchSanctuary = b.toggleSanctuary.switchTask
+        switchMastery = b.toggleMastery.switchTask
+        switchFarmTogether = b.toggleFarmTogether.switchTask
+        switchFarmPass = b.toggleFarmPass.switchTask
+        switchValleyEvents = b.toggleValleyEvents.switchTask
 
-        b.toggleCrops.tvTaskName.text   = "🌽  Crops"
-        b.toggleAnimals.tvTaskName.text = "🐄  Animals"
-        b.toggleFactory.tvTaskName.text = "🏭  Factory"
-        b.toggleOrders.tvTaskName.text  = "📦  Orders"
+        b.toggleCrops.tvTaskName.setText(R.string.task_crops)
+        b.toggleAnimals.tvTaskName.setText(R.string.task_animals)
+        b.toggleFactory.tvTaskName.setText(R.string.task_factory)
+        b.toggleOrders.tvTaskName.setText(R.string.task_orders)
+        b.toggleFishing.tvTaskName.setText(R.string.task_fishing)
+        b.toggleBoat.tvTaskName.setText(R.string.task_boat)
+        b.toggleSanctuary.tvTaskName.setText(R.string.task_sanctuary)
+        b.toggleMastery.tvTaskName.setText(R.string.task_mastery)
+        b.toggleFarmTogether.tvTaskName.setText(R.string.task_farm_together)
+        b.toggleFarmPass.tvTaskName.setText(R.string.task_farm_pass)
+        b.toggleValleyEvents.tvTaskName.setText(R.string.task_valley_events)
+        listOf(
+            switchFishing, switchBoat, switchSanctuary, switchMastery,
+            switchFarmTogether, switchFarmPass, switchValleyEvents
+        ).forEach { it.isChecked = false }
 
         setupButtons()
         observeStats()
@@ -86,24 +112,41 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startBot() {
-        val svc = BotAccessibilityService.instance ?: run { addLog("⚠ Enable Accessibility first!"); return }
-        if (screenshotData == null) { addLog("⚠ Grant Screenshot permission first!"); return }
+        val svc = BotAccessibilityService.instance ?: run {
+            addLog(getString(R.string.error_accessibility_required))
+            return
+        }
+        if (screenshotData == null) {
+            addLog(getString(R.string.error_screenshot_required))
+            return
+        }
         startForegroundService(Intent(this, ScreenshotService::class.java).apply {
             putExtra(ScreenshotService.EXTRA_CODE, screenshotResultCode)
             putExtra(ScreenshotService.EXTRA_DATA, screenshotData)
         })
+        screenshotServiceStarted = true
         startForegroundService(Intent(this, BotForegroundService::class.java))
         svc.startBot(BotConfig(
             cropsEnabled = switchCrops.isChecked, animalsEnabled = switchAnimals.isChecked,
-            factoryEnabled = switchFactory.isChecked, ordersEnabled = switchOrders.isChecked
+            factoryEnabled = switchFactory.isChecked, ordersEnabled = switchOrders.isChecked,
+            fishingEnabled = switchFishing.isChecked, boatEnabled = switchBoat.isChecked,
+            sanctuaryEnabled = switchSanctuary.isChecked, masteryEnabled = switchMastery.isChecked,
+            farmTogetherEnabled = switchFarmTogether.isChecked, farmPassEnabled = switchFarmPass.isChecked,
+            valleyEventsEnabled = switchValleyEvents.isChecked
         ))
-        refreshStartStopButton(); addLog("Bot started ▶")
+        refreshStartStopButton(); addLog(getString(R.string.log_bot_started))
     }
 
     private fun stopBot() {
         BotAccessibilityService.instance?.stopBot()
         stopService(Intent(this, BotForegroundService::class.java))
-        refreshStartStopButton(); addLog("Bot stopped ■")
+        stopService(Intent(this, ScreenshotService::class.java))
+        screenshotServiceStarted = false
+        screenshotData = null
+        screenshotResultCode = -1
+        b.btnScreenshot.backgroundTintList = getColorStateList(android.R.color.holo_orange_dark)
+        b.btnScreenshot.setText(R.string.perm_screenshot)
+        refreshStartStopButton(); addLog(getString(R.string.log_bot_stopped))
     }
 
     private fun observeStats() {
@@ -112,7 +155,11 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch { BotStats.produced.collectLatest { b.tvProduced.text = it.toString() } }
         lifecycleScope.launch { BotStats.taskLabel.collectLatest {
             b.tvCurrentTask.text = it
-            b.tvStatus.text = if (BotAccessibilityService.isRunning) "Running — $it" else getString(R.string.status_idle)
+            b.tvStatus.text = if (BotAccessibilityService.isRunning) {
+                getString(R.string.status_running_task, it)
+            } else {
+                getString(R.string.status_idle)
+            }
         }}
     }
 
@@ -131,12 +178,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshPermissionButtons() {
+        if (screenshotServiceStarted &&
+            !ScreenshotService.isRunning &&
+            !BotAccessibilityService.isRunning
+        ) {
+            screenshotServiceStarted = false
+            screenshotData = null
+            screenshotResultCode = -1
+        }
         val a = BotAccessibilityService.instance != null
         b.btnAccessibility.backgroundTintList = getColorStateList(if (a) android.R.color.holo_green_dark else android.R.color.holo_orange_dark)
-        b.btnAccessibility.text = if (a) "✓ Accessibility Enabled" else getString(R.string.perm_accessibility)
+        b.btnAccessibility.setText(if (a) R.string.perm_accessibility_granted else R.string.perm_accessibility)
         val o = Settings.canDrawOverlays(this)
         b.btnOverlay.backgroundTintList = getColorStateList(if (o) android.R.color.holo_green_dark else android.R.color.holo_orange_dark)
-        b.btnOverlay.text = if (o) "✓ Overlay Enabled" else getString(R.string.perm_overlay)
+        b.btnOverlay.setText(if (o) R.string.perm_overlay_granted else R.string.perm_overlay)
+        val s = screenshotData != null
+        b.btnScreenshot.backgroundTintList = getColorStateList(if (s) android.R.color.holo_green_dark else android.R.color.holo_orange_dark)
+        b.btnScreenshot.setText(if (s) R.string.perm_screenshot_granted else R.string.perm_screenshot)
     }
 
     private fun refreshStartStopButton() {

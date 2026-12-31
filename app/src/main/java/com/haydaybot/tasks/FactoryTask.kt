@@ -12,7 +12,7 @@ class FactoryTask(
     config: BotConfig,
 ) : BaseTask(input, vision, config) {
 
-    override val displayName = "Factory"
+    override val displayName = "Nhà máy"
     override val cycleMs     = config.factoryCycleMs
 
     companion object {
@@ -29,21 +29,21 @@ class FactoryTask(
     }
 
     override suspend fun run() {
-        log("── Factory cycle start ──")
+        log("── Bắt đầu lượt nhà máy ──")
         try {
             for (machine in config.machines) {
                 val entry = MACHINE_MAP[machine]
                 if (entry == null) {
-                    warn("Unknown machine '$machine' — skipping")
+                    warn("Không nhận diện được máy '$machine' — bỏ qua.")
                     continue
                 }
                 processMachine(machine, entry.first, entry.second, entry.third)
             }
         } catch (e: Exception) {
-            err("Factory task error", e)
+            err("Lỗi tác vụ nhà máy.", e)
         } finally {
             markDone()
-            log("── Factory cycle done ──")
+            log("── Hoàn tất lượt nhà máy ──")
         }
     }
 
@@ -58,7 +58,7 @@ class FactoryTask(
         // 1. Collect finished goods
         val done = vision.find(bmp, "factory", doneTpl)
         if (done != null) {
-            log("$machine done — collecting")
+            log("$machine đã xong — đang thu sản phẩm.")
             tapMatch(done)
             delay(500)
             screen()?.let { s ->
@@ -76,7 +76,7 @@ class FactoryTask(
         val bmp2 = screen() ?: return
         val make = vision.find(bmp2, "factory", makeTpl) ?: return
 
-        log("$machine — queueing $productTpl")
+        log("$machine — đang xếp hàng $productTpl.")
         tapMatch(make)
         delay(500)
 
@@ -84,7 +84,7 @@ class FactoryTask(
 
         // Check for missing ingredients
         if (vision.find(prodScreen, "factory", "no_ingredients") != null) {
-            warn("$machine: missing ingredients for $productTpl")
+            warn("$machine: thiếu nguyên liệu để làm $productTpl.")
             input.swipe(640, 1200, 640, 400, durationMs = 300) // swipe down to dismiss
             return
         }
@@ -96,7 +96,7 @@ class FactoryTask(
             screen()?.let { s ->
                 vision.find(s, "factory", "produce_btn")?.let {
                     tapMatch(it)
-                    log("$machine: started $productTpl")
+                    log("$machine: đã bắt đầu làm $productTpl.")
                 }
             }
         } else {
