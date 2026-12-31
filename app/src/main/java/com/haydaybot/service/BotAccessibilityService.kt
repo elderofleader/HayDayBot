@@ -27,6 +27,7 @@ class BotAccessibilityService : AccessibilityService() {
     private lateinit var input: InputController
     private lateinit var vision: VisionEngine
     private var config = BotConfig()
+    private var schedulerJob: Job? = null
 
     // ── Service lifecycle ─────────────────────────────────────────────────────
 
@@ -39,8 +40,12 @@ class BotAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        val visionToClose = if (::vision.isInitialized) vision else null
         stopBot()
         scope.cancel()
+        if (visionToClose != null) {
+            schedulerJob?.invokeOnCompletion { visionToClose.close() } ?: visionToClose.close()
+        }
         instance = null
         super.onDestroy()
     }
@@ -55,7 +60,7 @@ class BotAccessibilityService : AccessibilityService() {
         config    = cfg
         isRunning = true
         BotStats.reset()
-        scope.launch { runScheduler() }
+        schedulerJob = scope.launch { runScheduler() }
     }
 
     fun stopBot() {
@@ -66,14 +71,21 @@ class BotAccessibilityService : AccessibilityService() {
     // ── Scheduler ─────────────────────────────────────────────────────────────
 
     private suspend fun runScheduler() {
-        BotLogger.i("Scheduler", "Bot started")
-        BotStats.setTask("Starting…")
+        BotLogger.i("Bộ lập lịch", "Bot đã bắt đầu.")
+        BotStats.setTask(getString(com.haydaybot.R.string.runtime_starting))
 
         val tasks = buildList {
             if (config.cropsEnabled)   add(CropTask(input, vision, config))
             if (config.animalsEnabled) add(AnimalTask(input, vision, config))
             if (config.factoryEnabled) add(FactoryTask(input, vision, config))
             if (config.ordersEnabled)  add(OrdersTask(input, vision, config))
+            if (config.fishingEnabled) add(featureTask("Câu cá và bãi trai", "fishing"))
+            if (config.boatEnabled) add(featureTask("Điểm đến thuyền", "boat"))
+            if (config.sanctuaryEnabled) add(featureTask("Khu bảo tồn", "sanctuary"))
+            if (config.masteryEnabled) add(featureTask("Thành thạo máy", "mastery"))
+            if (config.farmTogetherEnabled) add(featureTask("Farm Together", "farm_together"))
+            if (config.farmPassEnabled) add(featureTask("Farm Pass", "farm_pass"))
+            if (config.valleyEventsEnabled) add(featureTask("Thung lũng và sự kiện", "valley_events"))
         }
 
         var lastIdleBreak = System.currentTimeMillis()
@@ -92,32 +104,41 @@ class BotAccessibilityService : AccessibilityService() {
                 if (!isRunning) break
                 if (task.isDue()) {
                     BotStats.setTask(task.displayName)
-                    BotLogger.i("Scheduler", "▶ ${task.displayName}")
+                    BotLogger.i("Bộ lập lịch", "▶ ${task.displayName}")
                     try {
                         task.run()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        BotLogger.e("Scheduler", "Task ${task.displayName} failed", e)
+                        BotLogger.e("Bộ lập lịch", "Tác vụ ${task.displayName} gặp lỗi.", e)
                     }
                     anyRan = true
                 }
             }
 
             if (!anyRan) {
-                BotStats.setTask("Idle")
+                BotStats.setTask(getString(com.haydaybot.R.string.runtime_idle))
                 delay(5_000)
             }
         }
 
-        BotStats.setTask("Stopped")
-        BotLogger.i("Scheduler", "Bot stopped")
+        BotStats.setTask(getString(com.haydaybot.R.string.runtime_stopped))
+        BotLogger.i("Bộ lập lịch", "Bot đã dừng.")
     }
+
+    private fun featureTask(title: String, category: String) = TemplateRoutineTask(
+        input = input,
+        vision = vision,
+        config = config,
+        displayName = title,
+        category = category,
+        steps = config.featureTemplateSteps[category].orEmpty(),
+    )
 
     private suspend fun doIdleBreak() {
         val duration = (config.idleBreakMinMs..config.idleBreakMaxMs).random()
-        BotLogger.i("Scheduler", "Anti-ban idle break: ${duration / 1000}s")
-        BotStats.setTask("Idle break")
+        BotLogger.i("Bộ lập lịch", "Tạm nghỉ ${duration / 1000} giây.")
+        BotStats.setTask(getString(com.haydaybot.R.string.runtime_idle_break))
         val end = System.currentTimeMillis() + duration
         while (System.currentTimeMillis() < end && isRunning) {
             // Random scroll to look human

@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.PointF
 import android.graphics.Rect
+import java.io.File
+import java.io.IOException
 import org.opencv.android.Utils
 import org.opencv.core.*
 import org.opencv.imgcodecs.Imgcodecs
@@ -12,7 +14,7 @@ import org.opencv.imgproc.Imgproc
 /**
  * OpenCV template matching — Android port of the Python image_recognition module.
  *
- * Templates are stored as assets:  assets/templates/<category>/<name>.png
+ * Templates are read from app-specific external storage, then assets as fallback.
  */
 class VisionEngine(private val context: Context) {
 
@@ -28,22 +30,29 @@ class VisionEngine(private val context: Context) {
     }
 
     private val templateCache = HashMap<String, Mat>()
+    private var cachedBitmap: Bitmap? = null
+    private var cachedScreenMat: Mat? = null
     private val confidenceThreshold = 0.80f
 
     // ── Public API ────────────────────────────────────────────────────────────
 
+    @Synchronized
     fun find(screen: Bitmap, category: String, name: String): MatchResult? {
-        val screenMat = bitmapToMat(screen)
         val tplMat = loadTemplate(category, name) ?: return null
+        val screenMat = screenMat(screen)
+        if (tplMat.cols() > screenMat.cols() || tplMat.rows() > screenMat.rows()) return null
         return matchSingle(screenMat, tplMat, name, confidenceThreshold)
     }
 
+    @Synchronized
     fun findAll(screen: Bitmap, category: String, name: String): List<MatchResult> {
-        val screenMat = bitmapToMat(screen)
         val tplMat = loadTemplate(category, name) ?: return emptyList()
+        val screenMat = screenMat(screen)
+        if (tplMat.cols() > screenMat.cols() || tplMat.rows() > screenMat.rows()) return emptyList()
         return matchAll(screenMat, tplMat, name, confidenceThreshold)
     }
 
+    @Synchronized
     fun findAny(screen: Bitmap, category: String, names: List<String>): MatchResult? {
         for (name in names) {
             val result = find(screen, category, name)
@@ -63,23 +72,35 @@ class VisionEngine(private val context: Context) {
 
     // ── Template loading ──────────────────────────────────────────────────────
 
+    @Synchronized
     private fun loadTemplate(category: String, name: String): Mat? {
         val key = "$category/$name"
         templateCache[key]?.let { return it }
 
         return try {
-            val stream = context.assets.open("templates/$category/$name.png")
-            val bytes  = stream.readBytes()
-            stream.close()
-            val buf = MatOfByte(*bytes)
-            val mat = Imgcodecs.imdecode(buf, Imgcodecs.IMREAD_COLOR)
-            if (mat.empty()) null
-            else {
-                templateCache[key] = mat
-                mat
+            val file = context.getExternalFilesDir(null)?.let {
+                File(it, "templates/$category/$name.png")
             }
-        } catch (e: Exception) {
-            null  // Template not found — task will skip this element
+            val bytes = if (file != null && file.isFile) {
+                file.inputStream().use { it.readBytes() }
+            } else {
+                context.assets.open("templates/$category/$name.png").use { it.readBytes() }
+            }
+            val buf = MatOfByte(*bytes)
+            try {
+                val mat = Imgcodecs.imdecode(buf, Imgcodecs.IMREAD_COLOR)
+                if (mat.empty()) {
+                    mat.release()
+                    null
+                } else {
+                    templateCache[key] = mat
+                    mat
+                }
+            } finally {
+                buf.release()
+            }
+        } catch (e: IOException) {
+            null
         }
     }
 
@@ -89,15 +110,19 @@ class VisionEngine(private val context: Context) {
         screen: Mat, tpl: Mat, name: String, threshold: Float
     ): MatchResult? {
         val result = Mat()
-        Imgproc.matchTemplate(screen, tpl, result, Imgproc.TM_CCOEFF_NORMED)
-        val mmr = Core.minMaxLoc(result)
-        if (mmr.maxVal >= threshold) {
-            val loc = mmr.maxLoc
-            val rect = Rect(
-                loc.x.toInt(), loc.y.toInt(),
-                tpl.cols(), tpl.rows()
-            )
-            return MatchResult(name, mmr.maxVal.toFloat(), rect)
+        try {
+            Imgproc.matchTemplate(screen, tpl, result, Imgproc.TM_CCOEFF_NORMED)
+            val mmr = Core.minMaxLoc(result)
+            if (mmr.maxVal >= threshold) {
+                val loc = mmr.maxLoc
+                val rect = Rect(
+                    loc.x.toInt(), loc.y.toInt(),
+                    tpl.cols(), tpl.rows()
+                )
+                return MatchResult(name, mmr.maxVal.toFloat(), rect)
+            }
+        } finally {
+            result.release()
         }
         return null
     }
@@ -106,31 +131,40 @@ class VisionEngine(private val context: Context) {
         screen: Mat, tpl: Mat, name: String, threshold: Float
     ): List<MatchResult> {
         val result = Mat()
-        Imgproc.matchTemplate(screen, tpl, result, Imgproc.TM_CCOEFF_NORMED)
-
-        val matches = mutableListOf<MatchResult>()
-        val data = FloatArray(1)
-        for (row in 0 until result.rows()) {
-            for (col in 0 until result.cols()) {
-                result.get(row, col, data)
-                if (data[0] >= threshold) {
-                    val rect = Rect(col, row, tpl.cols(), tpl.rows())
-                    matches.add(MatchResult(name, data[0], rect))
+        try {
+            Imgproc.matchTemplate(screen, tpl, result, Imgproc.TM_CCOEFF_NORMED)
+            val scores = FloatArray(result.rows() * result.cols())
+            result.get(0, 0, scores)
+            val matches = ArrayList<MatchResult>()
+            for (index in scores.indices) {
+                val confidence = scores[index]
+                if (confidence >= threshold) {
+                    val row = index / result.cols()
+                    val col = index % result.cols()
+                    matches.add(
+                        MatchResult(
+                            name,
+                            confidence,
+                            Rect(col, row, tpl.cols(), tpl.rows())
+                        )
+                    )
                 }
             }
+            return nms(matches, 0.3f)
+        } finally {
+            result.release()
         }
-        return nms(matches, 0.3f)
     }
 
     // ── Non-maximum suppression ───────────────────────────────────────────────
 
     private fun nms(matches: List<MatchResult>, iouThreshold: Float): List<MatchResult> {
-        val sorted = matches.sortedByDescending { it.confidence }.toMutableList()
-        val keep   = mutableListOf<MatchResult>()
-        while (sorted.isNotEmpty()) {
-            val best = sorted.removeAt(0)
-            keep.add(best)
-            sorted.removeAll { iou(best.rect, it.rect) >= iouThreshold }
+        val sorted = matches.sortedByDescending { it.confidence }
+        val keep = ArrayList<MatchResult>()
+        for (candidate in sorted) {
+            if (keep.none { iou(it.rect, candidate.rect) >= iouThreshold }) {
+                keep.add(candidate)
+            }
         }
         return keep
     }
@@ -153,5 +187,23 @@ class VisionEngine(private val context: Context) {
         Utils.bitmapToMat(bmp, mat)
         Imgproc.cvtColor(mat, mat, Imgproc.COLOR_RGBA2BGR)
         return mat
+    }
+
+    @Synchronized
+    fun close() {
+        cachedScreenMat?.release()
+        cachedScreenMat = null
+        cachedBitmap = null
+        templateCache.values.forEach(Mat::release)
+        templateCache.clear()
+    }
+
+    private fun screenMat(bitmap: Bitmap): Mat {
+        if (cachedBitmap !== bitmap) {
+            cachedScreenMat?.release()
+            cachedScreenMat = bitmapToMat(bitmap)
+            cachedBitmap = bitmap
+        }
+        return checkNotNull(cachedScreenMat)
     }
 }

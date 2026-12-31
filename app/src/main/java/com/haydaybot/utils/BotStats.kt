@@ -8,7 +8,7 @@ object BotStats {
     private val _harvests  = MutableStateFlow(0)
     private val _orders    = MutableStateFlow(0)
     private val _produced  = MutableStateFlow(0)
-    private val _taskLabel = MutableStateFlow("Idle")
+    private val _taskLabel = MutableStateFlow("Đang nghỉ")
 
     val harvests   = _harvests.asStateFlow()
     val orders     = _orders.asStateFlow()
@@ -24,6 +24,6 @@ object BotStats {
         _harvests.value  = 0
         _orders.value    = 0
         _produced.value  = 0
-        _taskLabel.value = "Idle"
+        _taskLabel.value = "Đang nghỉ"
     }
 }

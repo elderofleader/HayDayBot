@@ -15,7 +15,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🌾 Hay Day Bot"
+            android:text="@string/app_name"
             android:textColor="#FFFFFF"
             android:textSize="26sp"
             android:textStyle="bold"
@@ -41,7 +41,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="STATUS"
+                    android:text="@string/label_status"
                     android:textColor="#88FF88"
                     android:textSize="11sp"
                     android:letterSpacing="0.1" />
@@ -70,7 +70,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="PERMISSIONS"
+            android:text="@string/label_permissions"
             android:textColor="#88FF88"
             android:textSize="11sp"
             android:letterSpacing="0.1"
@@ -105,10 +105,18 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="TASKS"
+            android:text="@string/label_tasks"
             android:textColor="#88FF88"
             android:textSize="11sp"
             android:letterSpacing="0.1"
+            android:paddingBottom="8dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/feature_routine_note"
+            android:textColor="#AAAAAA"
+            android:textSize="12sp"
             android:paddingBottom="8dp" />
 
         <androidx.cardview.widget.CardView
@@ -132,6 +140,20 @@
                     android:id="@+id/toggleFactory" />
                 <include layout="@layout/item_task_toggle"
                     android:id="@+id/toggleOrders" />
+                <include layout="@layout/item_task_toggle"
+                    android:id="@+id/toggleFishing" />
+                <include layout="@layout/item_task_toggle"
+                    android:id="@+id/toggleBoat" />
+                <include layout="@layout/item_task_toggle"
+                    android:id="@+id/toggleSanctuary" />
+                <include layout="@layout/item_task_toggle"
+                    android:id="@+id/toggleMastery" />
+                <include layout="@layout/item_task_toggle"
+                    android:id="@+id/toggleFarmTogether" />
+                <include layout="@layout/item_task_toggle"
+                    android:id="@+id/toggleFarmPass" />
+                <include layout="@layout/item_task_toggle"
+                    android:id="@+id/toggleValleyEvents" />
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
@@ -164,7 +186,7 @@
                         android:textStyle="bold" />
                     <TextView android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Harvests"
+                        android:text="@string/label_harvests"
                         android:textColor="#AAAAAA"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -184,7 +206,7 @@
                         android:textStyle="bold" />
                     <TextView android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Orders"
+                        android:text="@string/label_orders"
                         android:textColor="#AAAAAA"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -204,7 +226,7 @@
                         android:textStyle="bold" />
                     <TextView android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Produced"
+                        android:text="@string/label_produced"
                         android:textColor="#AAAAAA"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -215,7 +237,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="LOG"
+            android:text="@string/label_log"
             android:textColor="#88FF88"
             android:textSize="11sp"
             android:letterSpacing="0.1"
